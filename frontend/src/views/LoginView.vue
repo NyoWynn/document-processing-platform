@@ -402,41 +402,108 @@ const handleLogin = async () => {
   40% { transform: scale(1); opacity: 1; }
 }
 
-/* ── Responsive ── */
+/* ════════════════════════════════════════
+   MOBILE — full-screen gradient + floating card
+   ════════════════════════════════════════ */
 @media (max-width: 900px) {
+
+  /* Full page becomes the gradient */
   .login-page {
     flex-direction: column;
+    align-items: stretch;
+    background: linear-gradient(155deg, #0f172a 0%, #1e3a8a 55%, #2563eb 100%);
+    min-height: 100vh;
+    position: relative;
   }
+
+  /* ── Brand strip (top gradient section) ── */
   .login-left {
+    display: flex !important;       /* override the display:none set at desktop */
     flex: none;
     width: 100%;
-    min-height: 180px;
-    padding: 28px 24px 24px;
-    justify-content: flex-start;
-    gap: 12px;
+    background: transparent;        /* let the page gradient show through */
+    padding: 52px 28px 100px;       /* extra bottom padding — card overlaps here */
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 16px;
+    position: relative;
+    z-index: 1;
   }
-  .hero-content { display: none; }
+
+  /* Show hero text on mobile */
+  .hero-content {
+    display: block;
+    text-align: center;
+  }
+
+  .hero-title {
+    font-size: 24px;
+    margin-bottom: 10px;
+  }
+
+  .hero-sub {
+    font-size: 14px;
+    opacity: 0.75;
+  }
+
   .features { display: none; }
+
+  /* brand row: center icon + text */
+  .brand {
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 4px;
+  }
+
+  .brand-icon {
+    width: 54px;
+    height: 54px;
+    border-radius: 16px;
+  }
+
+  .brand-name {
+    font-size: 22px;
+    text-align: center;
+  }
+
+  .brand-tag {
+    text-align: center;
+    font-size: 12px;
+  }
+
+  /* ── Floating form card ── */
   .login-right {
     flex: none;
     width: 100%;
-    padding: 24px 16px 40px;
+    padding: 0 16px 40px;
+    margin-top: -60px;              /* pull card up to overlap the gradient */
+    position: relative;
+    z-index: 2;                     /* above the gradient layer */
+    background: transparent;
+    display: flex;
+    justify-content: center;
   }
+
   .login-card {
-    max-width: 100%;
-    box-shadow: none;
-    border: 1px solid #e2e8f0;
-    border-radius: 20px;
+    width: 100%;
+    max-width: 440px;
+    border-radius: 24px;
+    box-shadow: 0 8px 40px rgba(0, 0, 0, 0.20);
+    border: none;
+    padding: 32px 24px;
   }
 }
 
+/* extra-small phones */
 @media (max-width: 480px) {
   .login-left {
-    min-height: 120px;
-    padding: 20px 20px 16px;
+    padding: 44px 20px 90px;
   }
-  .brand-name { font-size: 16px; }
-  .login-card { padding: 24px 20px; border-radius: 16px; }
-  .card-title { font-size: 20px; }
+  .brand-name  { font-size: 20px; }
+  .hero-title  { font-size: 21px; }
+  .login-card  { padding: 28px 20px; border-radius: 20px; }
+  .card-title  { font-size: 20px; }
 }
 </style>
