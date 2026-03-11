@@ -24,13 +24,14 @@ export class RecordsController {
   @Post('ingest')
   @UseInterceptors(FileInterceptor('file'))
   async ingestFromPdf(@UploadedFile() file: Express.Multer.File) {
-    if (!file) {
-      throw new Error('No se proporcionó ningún archivo PDF');
-    }
-    if (file.mimetype !== 'application/pdf') {
-      throw new Error('El archivo debe ser un PDF');
-    }
+    if (!file) throw new Error('No se proporcionó ningún archivo PDF');
+    if (file.mimetype !== 'application/pdf') throw new Error('El archivo debe ser un PDF');
     return this.recordsService.ingestFromPdf(file.buffer);
+  }
+
+  @Get('analytics')
+  getAnalytics() {
+    return this.recordsService.getAnalytics();
   }
 
   @Get()
@@ -58,4 +59,3 @@ export class RecordsController {
     return this.recordsService.remove(+id);
   }
 }
-

@@ -1,8 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
-import LoginView from '../views/LoginView.vue'
-import RecordsView from '../views/RecordsView.vue'
-import AppLayout from '../components/AppLayout.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -10,22 +7,18 @@ const router = createRouter({
     {
       path: '/login',
       name: 'login',
-      component: LoginView,
+      component: () => import('../views/LoginView.vue'),
     },
     {
       path: '/',
-      component: AppLayout,
+      component: () => import('../components/AppLayout.vue'),
       meta: { requiresAuth: true },
       children: [
-        {
-          path: 'records',
-          name: 'records',
-          component: RecordsView,
-        },
-        {
-          path: '',
-          redirect: '/records',
-        },
+        { path: 'upload',    name: 'upload',    component: () => import('../views/UploadView.vue') },
+        { path: 'records',   name: 'records',   component: () => import('../views/RecordsView.vue') },
+        { path: 'analytics', name: 'analytics', component: () => import('../views/AnalyticsView.vue') },
+        { path: 'settings',  name: 'settings',  component: () => import('../views/SettingsView.vue') },
+        { path: '', redirect: '/upload' },
       ],
     },
   ],
@@ -33,11 +26,10 @@ const router = createRouter({
 
 router.beforeEach((to, from, next) => {
   const authStore = useAuthStore()
-  
   if (to.meta.requiresAuth && !authStore.isAuthenticated()) {
     next('/login')
   } else if (to.path === '/login' && authStore.isAuthenticated()) {
-    next('/records')
+    next('/upload')
   } else {
     next()
   }
