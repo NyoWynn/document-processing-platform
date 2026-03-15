@@ -6,6 +6,18 @@ import { PdfExtractorService } from '../services/pdf-extractor.service';
 import * as path from 'path';
 import * as fs from 'fs';
 
+export interface AnalyticsResult {
+  kpis: {
+    total: number;
+    totalAmount: number;
+    pctActive: number;
+    pendingCount: number;
+    byStatus: { status: string; count: number; amount: number }[];
+  };
+  byMonth: { month: string; count: number; amount: number }[];
+  topCategories: { category: string; amount: number; count: number }[];
+}
+
 @Injectable()
 export class RecordsService {
   constructor(
@@ -50,75 +62,90 @@ export class RecordsService {
   }
 
   /** Analytics: aggregated stats for dashboards */
-  async getAnalytics(): Promise<any> {
-    // 1. KPI counts
-    const total = await this.recordsRepository.count();
-
-    const totalAmountResult = await this.recordsRepository
-      .createQueryBuilder('r')
-      .select('SUM(CAST(r.amount AS DECIMAL(15,2)))', 'sum')
-      .getRawOne();
-    const totalAmount = parseFloat(totalAmountResult?.sum ?? '0') || 0;
-
-    // 2. By status
-    const byStatusRaw = await this.recordsRepository
-      .createQueryBuilder('r')
-      .select('LOWER(r.status)', 'status')
-      .addSelect('COUNT(*)', 'count')
-      .addSelect('SUM(CAST(r.amount AS DECIMAL(15,2)))', 'amount')
-      .groupBy('LOWER(r.status)')
-      .getRawMany();
-
-    const byStatus = byStatusRaw.map((row) => ({
-      status: row.status,
-      count: parseInt(row.count, 10),
-      amount: parseFloat(row.amount) || 0,
-    }));
-
-    // 3. Records by month (last 12 months) — MySQL uses DATE_FORMAT
+  async getAnalytics(): Promise<AnalyticsResult> {
     const twelveMonthsAgo = new Date();
     twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 11);
     twelveMonthsAgo.setDate(1);
 
-    const byMonthRaw = await this.recordsRepository
-      .createQueryBuilder('r')
-      .select("DATE_FORMAT(r.date, '%Y-%m')", 'month')
-      .addSelect('COUNT(*)', 'count')
-      .addSelect('SUM(CAST(r.amount AS DECIMAL(15,2)))', 'amount')
-      .where('r.date >= :from', { from: twelveMonthsAgo.toISOString().split('T')[0] })
-      .groupBy("DATE_FORMAT(r.date, '%Y-%m')")
-      .orderBy("DATE_FORMAT(r.date, '%Y-%m')", 'ASC')
-      .getRawMany();
+    // Run all queries in parallel
+    const [total, totalAmountResult, byStatusRaw, byMonthRaw, topCategoriesRaw] =
+      await Promise.all([
+        this.recordsRepository.count(),
 
-    const byMonth = byMonthRaw.map((row) => ({
-      month: row.month,
+        this.recordsRepository
+          .createQueryBuilder('r')
+          .select('SUM(r.amount)', 'sum')
+          .getRawOne(),
+
+        this.recordsRepository
+          .createQueryBuilder('r')
+          .select('LOWER(r.status)', 'status')
+          .addSelect('COUNT(*)', 'count')
+          .addSelect('SUM(r.amount)', 'amount')
+          .groupBy('LOWER(r.status)')
+          .getRawMany(),
+
+        this.recordsRepository
+          .createQueryBuilder('r')
+          .select("DATE_FORMAT(r.date, '%Y-%m')", 'month')
+          .addSelect('COUNT(*)', 'count')
+          .addSelect('SUM(r.amount)', 'amount')
+          .where('r.date >= :from', { from: twelveMonthsAgo.toISOString().split('T')[0] })
+          .groupBy("DATE_FORMAT(r.date, '%Y-%m')")
+          .orderBy("DATE_FORMAT(r.date, '%Y-%m')", 'ASC')
+          .getRawMany(),
+
+        this.recordsRepository
+          .createQueryBuilder('r')
+          .select('r.category', 'category')
+          .addSelect('SUM(r.amount)', 'amount')
+          .addSelect('COUNT(*)', 'count')
+          .groupBy('r.category')
+          .orderBy('SUM(r.amount)', 'DESC')
+          .limit(5)
+          .getRawMany(),
+      ]);
+
+    const totalAmount = parseFloat(totalAmountResult?.sum ?? '0') || 0;
+
+    const byStatus = byStatusRaw.map((row) => ({
+      status: row.status as string,
       count: parseInt(row.count, 10),
       amount: parseFloat(row.amount) || 0,
     }));
 
-    // 4. Top 5 categories by total amount
-    const topCategoriesRaw = await this.recordsRepository
-      .createQueryBuilder('r')
-      .select('r.category', 'category')
-      .addSelect('SUM(CAST(r.amount AS DECIMAL(15,2)))', 'amount')
-      .addSelect('COUNT(*)', 'count')
-      .groupBy('r.category')
-      .orderBy('SUM(CAST(r.amount AS DECIMAL(15,2)))', 'DESC')
-      .limit(5)
-      .getRawMany();
+    // Compute derived KPIs in the backend
+    const activeCount = byStatus.find((s) => s.status === 'activo')?.count ?? 0;
+    const pendingCount = byStatus.find((s) => s.status === 'pendiente')?.count ?? 0;
+    const pctActive = total ? Math.round((activeCount / total) * 100) : 0;
+
+    // Fill all 12 months so the frontend receives a complete series
+    const now = new Date();
+    const allMonths: string[] = [];
+    for (let i = 11; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      allMonths.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+    }
+    const monthMap = new Map(
+      byMonthRaw.map((m) => [
+        m.month as string,
+        { count: parseInt(m.count, 10), amount: parseFloat(m.amount) || 0 },
+      ]),
+    );
+    const byMonth = allMonths.map((month) => ({
+      month,
+      count: monthMap.get(month)?.count ?? 0,
+      amount: monthMap.get(month)?.amount ?? 0,
+    }));
 
     const topCategories = topCategoriesRaw.map((row) => ({
-      category: row.category,
+      category: row.category as string,
       amount: parseFloat(row.amount) || 0,
       count: parseInt(row.count, 10),
     }));
 
     return {
-      kpis: {
-        total,
-        totalAmount,
-        byStatus,
-      },
+      kpis: { total, totalAmount, pctActive, pendingCount, byStatus },
       byMonth,
       topCategories,
     };

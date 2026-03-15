@@ -137,6 +137,8 @@ interface AnalyticsData {
   kpis: {
     total: number;
     totalAmount: number;
+    pctActive: number;
+    pendingCount: number;
     byStatus: { status: string; count: number; amount: number }[];
   };
   byMonth: { month: string; count: number; amount: number }[];
@@ -167,10 +169,7 @@ onMounted(loadData);
 // ── KPI Cards ──
 const kpis = computed(() => {
   if (!data.value) return [];
-  const { total, totalAmount, byStatus } = data.value.kpis;
-  const activeCount = byStatus.find((s) => s.status === 'activo')?.count ?? 0;
-  const pctActive = total ? Math.round((activeCount / total) * 100) : 0;
-  const pendingCount = byStatus.find((s) => s.status === 'pendiente')?.count ?? 0;
+  const { total, totalAmount, pctActive, pendingCount } = data.value.kpis;
 
   return [
     {
@@ -196,7 +195,7 @@ const kpis = computed(() => {
       iconBg: 'rgba(5,150,105,0.18)',
       iconColor: '#6ee7b7',
       trend: pctActive > 50 ? 'up' : 'neutral',
-      trendText: `${activeCount} ${settings.t('kpi_active_hint')}`,
+      trendText: settings.t('kpi_active_hint'),
     },
     {
       label: settings.t('kpi_pending'),
@@ -214,25 +213,15 @@ const monthlyChartData = computed(() => {
   if (!data.value) return { labels: [], datasets: [] };
   const months = data.value.byMonth;
 
-  // Fill missing months in last 12
-  const now = new Date();
-  const allMonths: string[] = [];
-  for (let i = 11; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    allMonths.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
-  }
-
-  const countMap = Object.fromEntries(months.map((m) => [m.month, m.count]));
-
   return {
-    labels: allMonths.map((m) => {
-      const [y, mo] = m.split('-');
+    labels: months.map(({ month }) => {
+      const [y, mo] = month.split('-');
       return new Date(parseInt(y ?? '2020'), parseInt(mo ?? '1') - 1).toLocaleString('es-ES', { month: 'short', year: '2-digit' });
     }),
     datasets: [
       {
         label: 'Registros',
-        data: allMonths.map((m) => countMap[m] ?? 0),
+        data: months.map((m) => m.count),
         backgroundColor: '#3b82f6',
         borderRadius: 6,
         borderSkipped: false,
